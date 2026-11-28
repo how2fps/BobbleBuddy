@@ -1,9 +1,11 @@
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <esp_now.h>
 #include <freertos/queue.h>
 #include <cstdlib>
 #include <cstring>
+#include "AlertSettings.h"
 
 constexpr int SERVO_PIN = 4;
 constexpr int GREEN_PIN = 5;
@@ -21,11 +23,22 @@ constexpr unsigned long DEBOUNCE_MS = 30;
 constexpr unsigned long DOOR_NOD_REPEAT_MS = 4000;
 constexpr unsigned long PARCEL_BLINK_MS = 500;
 constexpr unsigned long APPLIANCE_BLINK_MS = 250;
-constexpr unsigned long SERVO_STEP_MS = 180;
+constexpr unsigned long DOOR_NOD_STEP_MS = 130;
+constexpr unsigned long APPLIANCE_BOBBLE_STEP_MS = 150;
 constexpr uint16_t SERVO_CENTER_US = 1500;
-constexpr uint16_t SERVO_NOD_US = 1680;
+constexpr uint16_t DOOR_NOD_US = 1880;
+constexpr uint16_t APPLIANCE_BOBBLE_LOW_US = 1150;
+constexpr uint16_t APPLIANCE_BOBBLE_HIGH_US = 1850;
 constexpr uint8_t SERVO_PWM_BITS = 12;
+constexpr uint8_t LED_PWM_BITS = 8;
 constexpr uint8_t RADIO_CHANNEL = 6;
+constexpr unsigned long CUSTOM_NOD_PERIOD_MS[] = {910, 590, 420};
+constexpr uint16_t CUSTOM_NOD_US[] = {1670, 1770, 1880};
+constexpr unsigned long CUSTOM_LIGHT_PERIOD_MS = 1050;
+constexpr unsigned long CUSTOM_LIGHT_STEP_MS = 20;
+constexpr uint8_t CUSTOM_BRIGHTNESS[] = {97, 179, 255};
+constexpr char SETTINGS_NAMESPACE[] = "bobblebuddy";
+constexpr char SETTINGS_KEY[] = "patterns-v1";
 
 constexpr char RING_PACKET[] = "DeskBuddy:ring:v1";
 constexpr char PARCEL_PACKET[] = "DeskBuddy:parcel:v1";
@@ -41,9 +54,17 @@ unsigned long lastBlink = 0;
 bool blinkState = false;
 bool servoReady = false;
 uint8_t servoSteps = 0;
-bool servoNodState = false;
+bool bobbleHigh = false;
 unsigned long lastServoStep = 0;
 unsigned long lastDoorNods = 0;
+bool greenPwm = false;
+bool bluePwm = false;
+BuddySettings::Settings settings{};
+bool hasSettings = false;
+char savedPayload[BuddySettings::PAYLOAD_SIZE + 1] = {};
+unsigned long customAlertStart = 0;
+unsigned long lastCustomNods = 0;
+unsigned long lastCustomLight = 0;
 
 bool ackRawPressed = false;
 bool ackStablePressed = false;
@@ -101,13 +122,18 @@ void startRadio() {
   printMac();
 }
 
-void setLed(int pin, bool on) {
-  digitalWrite(pin, (on != COMMON_ANODE) ? HIGH : LOW);
+void setLed(int pin, uint8_t level) {
+  const bool pwm = pin == GREEN_PIN ? greenPwm : bluePwm;
+  if (pwm) {
+    ledcWrite(pin, COMMON_ANODE ? 255 - level : level);
+  } else {
+    digitalWrite(pin, ((level > 0) != COMMON_ANODE) ? HIGH : LOW);
+  }
 }
 
 void clearLights() {
-  setLed(GREEN_PIN, false);
-  setLed(BLUE_PIN, false);
+  setLed(GREEN_PIN, 0);
+  setLed(BLUE_PIN, 0);
 }
 
 void setServoPulse(uint16_t pulseUs) {
@@ -119,27 +145,62 @@ void startDoorNods(unsigned long now) {
   lastServoStep = lastDoorNods = now;
 }
 
+const BuddySettings::Pattern &customPattern(Alert alert) {
+  return settings.patterns[static_cast<size_t>(alert) - 1];
+}
+
+void showCustomLight(const BuddySettings::Pattern &pattern, unsigned long elapsed) {
+  uint8_t level = CUSTOM_BRIGHTNESS[pattern.brightness];
+  if (pattern.light == BuddySettings::Off) {
+    level = 0;
+  } else if (pattern.light == BuddySettings::Pulse) {
+    const unsigned long phase = elapsed % CUSTOM_LIGHT_PERIOD_MS;
+    const unsigned long ramp = phase <= CUSTOM_LIGHT_PERIOD_MS / 2 ? phase : CUSTOM_LIGHT_PERIOD_MS - phase;
+    level = level * (48 + 104 * ramp / CUSTOM_LIGHT_PERIOD_MS) / 100;
+  }
+  setLed(BLUE_PIN, pattern.color == BuddySettings::Green ? 0 : level);
+  setLed(GREEN_PIN, pattern.color == BuddySettings::Blue ? 0 : level);
+}
+
+void startCustomNods(const BuddySettings::Pattern &pattern, unsigned long now) {
+  lastCustomNods = now;
+  lastServoStep = now;
+  servoSteps = pattern.nods * 2 - 1;
+  setServoPulse(CUSTOM_NOD_US[pattern.pace]);
+}
+
 void beginAlert(Alert alert, unsigned long now) {
   active = alert;
   clearLights();
   servoSteps = 0;
-  servoNodState = false;
+  bobbleHigh = false;
   if (servoReady) setServoPulse(SERVO_CENTER_US);
   blinkState = true;
   lastBlink = now;
 
+  if (hasSettings) {
+    const BuddySettings::Pattern &pattern = customPattern(alert);
+    customAlertStart = lastCustomLight = now;
+    showCustomLight(pattern, 0);
+    if (servoReady && pattern.nods > 0) startCustomNods(pattern, now);
+    if (alert == Alert::Door) Serial.println("ALERT: DOOR (custom)");
+    if (alert == Alert::Parcel) Serial.println("ALERT: PARCEL (custom)");
+    if (alert == Alert::Appliance) Serial.println("ALERT: APPLIANCE (custom)");
+    return;
+  }
+
   if (alert == Alert::Door) {
-    setLed(BLUE_PIN, true);
+    setLed(BLUE_PIN, 255);
     if (servoReady) startDoorNods(now);
     Serial.println("ALERT: DOOR (steady blue + repeating double nod)");
   } else if (alert == Alert::Parcel) {
-    setLed(BLUE_PIN, true);
+    setLed(BLUE_PIN, 255);
     Serial.println("ALERT: PARCEL (slow blue blink)");
   } else if (alert == Alert::Appliance) {
-    setLed(GREEN_PIN, true);
+    setLed(GREEN_PIN, 255);
     if (servoReady) {
-      servoNodState = true;
-      setServoPulse(SERVO_NOD_US);
+      bobbleHigh = true;
+      setServoPulse(APPLIANCE_BOBBLE_HIGH_US);
       lastServoStep = now;
     }
     Serial.println("ALERT: APPLIANCE (fast green blink + continuous bobble)");
@@ -167,7 +228,7 @@ void acknowledgeAlert(unsigned long now) {
   active = Alert::None;
   clearLights();
   servoSteps = 0;
-  servoNodState = false;
+  bobbleHigh = false;
   if (servoReady) setServoPulse(SERVO_CENTER_US);
 
   if (waitingCount > 0) {
@@ -213,13 +274,34 @@ bool joystickJustMoved() {
   return true;
 }
 
+void updateCustomAlert(unsigned long now) {
+  const BuddySettings::Pattern &pattern = customPattern(active);
+  if (pattern.light == BuddySettings::Pulse && now - lastCustomLight >= CUSTOM_LIGHT_STEP_MS) {
+    lastCustomLight = now;
+    showCustomLight(pattern, now - customAlertStart);
+  }
+  if (!servoReady || !pattern.nods) return;
+  if (servoSteps == 0) {
+    if (now - lastCustomNods >= DOOR_NOD_REPEAT_MS) startCustomNods(pattern, now);
+  } else if (now - lastServoStep >= CUSTOM_NOD_PERIOD_MS[pattern.pace] / 2) {
+    setServoPulse(servoSteps % 2 == 0 ? CUSTOM_NOD_US[pattern.pace] : SERVO_CENTER_US);
+    --servoSteps;
+    lastServoStep = now;
+  }
+}
+
 void updateAlert(unsigned long now) {
+  if (active == Alert::None) return;
+  if (hasSettings) {
+    updateCustomAlert(now);
+    return;
+  }
   if (active == Alert::Parcel || active == Alert::Appliance) {
     const bool appliance = active == Alert::Appliance;
     const unsigned long blinkMs = appliance ? APPLIANCE_BLINK_MS : PARCEL_BLINK_MS;
     if (now - lastBlink >= blinkMs) {
       blinkState = !blinkState;
-      setLed(appliance ? GREEN_PIN : BLUE_PIN, blinkState);
+      setLed(appliance ? GREEN_PIN : BLUE_PIN, blinkState ? 255 : 0);
       lastBlink = now;
     }
   }
@@ -227,16 +309,107 @@ void updateAlert(unsigned long now) {
   if (!servoReady) return;
   if (active == Alert::Door) {
     if (servoSteps == 0 && now - lastDoorNods >= DOOR_NOD_REPEAT_MS) startDoorNods(now);
-    if (servoSteps > 0 && now - lastServoStep >= SERVO_STEP_MS) {
-      setServoPulse(servoSteps % 2 == 0 ? SERVO_NOD_US : SERVO_CENTER_US);
+    if (servoSteps > 0 && now - lastServoStep >= DOOR_NOD_STEP_MS) {
+      setServoPulse(servoSteps % 2 == 0 ? DOOR_NOD_US : SERVO_CENTER_US);
       --servoSteps;
       lastServoStep = now;
     }
-  } else if (active == Alert::Appliance && now - lastServoStep >= SERVO_STEP_MS) {
-    servoNodState = !servoNodState;
-    setServoPulse(servoNodState ? SERVO_NOD_US : SERVO_CENTER_US);
+  } else if (active == Alert::Appliance && now - lastServoStep >= APPLIANCE_BOBBLE_STEP_MS) {
+    bobbleHigh = !bobbleHigh;
+    setServoPulse(bobbleHigh ? APPLIANCE_BOBBLE_HIGH_US : APPLIANCE_BOBBLE_LOW_US);
     lastServoStep = now;
   }
+}
+
+void loadSettings() {
+  Preferences store;
+  if (!store.begin(SETTINGS_NAMESPACE, true)) return;
+  char payload[BuddySettings::PAYLOAD_SIZE + 1] = {};
+  const size_t read = store.getBytesLength(SETTINGS_KEY) == BuddySettings::PAYLOAD_SIZE ?
+    store.getBytes(SETTINGS_KEY, payload, BuddySettings::PAYLOAD_SIZE) : 0;
+  store.end();
+  if (BuddySettings::decode(payload, read, settings)) {
+    std::memcpy(savedPayload, payload, sizeof(savedPayload));
+    hasSettings = true;
+  }
+}
+
+bool saveSettings(const char *payload) {
+  Preferences store;
+  if (!store.begin(SETTINGS_NAMESPACE, false)) return false;
+  const size_t written = store.putBytes(SETTINGS_KEY, payload, BuddySettings::PAYLOAD_SIZE);
+  store.end();
+  return written == BuddySettings::PAYLOAD_SIZE;
+}
+
+void settingsReply(const char *id, const char *status, const char *value) {
+  Serial.printf("@buddy1 %s %s %s\n", id, status, value);
+}
+
+void handleSettingsLine(char *line) {
+  constexpr char prefix[] = "@buddy1 ";
+  if (std::strncmp(line, prefix, sizeof(prefix) - 1) != 0) return;
+  char *command = line + sizeof(prefix) - 1;
+  char *id = std::strchr(command, ' ');
+  if (!id) return;
+  *id++ = '\0';
+  char *payload = std::strchr(id, ' ');
+  if (payload) *payload++ = '\0';
+  if (std::strlen(id) != 8 || std::strspn(id, "0123456789abcdef") != 8) return;
+
+  if (std::strcmp(command, "get") == 0 && !payload) {
+    settingsReply(id, "config", hasSettings ? savedPayload : "default");
+    return;
+  }
+  if (std::strcmp(command, "set") != 0) {
+    settingsReply(id, "error", "command");
+    return;
+  }
+  BuddySettings::Settings next;
+  if (!payload || !BuddySettings::decode(payload, std::strlen(payload), next)) {
+    settingsReply(id, "error", "invalid");
+    return;
+  }
+  const bool changed = !hasSettings || std::strcmp(savedPayload, payload) != 0;
+  if (changed && !saveSettings(payload)) {
+    settingsReply(id, "error", "storage");
+    return;
+  }
+  if (changed) {
+    settings = next;
+    std::memcpy(savedPayload, payload, sizeof(savedPayload));
+    hasSettings = true;
+    if (active != Alert::None) beginAlert(active, millis());
+  }
+  settingsReply(id, "saved", savedPayload);
+}
+
+void handleSerialByte(char byte, unsigned long now) {
+  static char line[56];
+  static size_t length = 0;
+  static bool framed = false;
+  static bool overflow = false;
+  if (byte == '@') {
+    framed = true;
+    overflow = false;
+    length = 0;
+  }
+  if (framed) {
+    if (byte == '\n') {
+      line[length] = '\0';
+      if (!overflow) handleSettingsLine(line);
+      framed = false;
+    } else if (byte != '\r') {
+      if (byte >= ' ' && byte <= '~' && length < sizeof(line) - 1) line[length++] = byte;
+      else overflow = true;
+    }
+    return;
+  }
+  if (byte == 'B') requestAlert(Alert::Door, now);
+  if (byte == 'P') requestAlert(Alert::Parcel, now);
+  if (byte == 'A') requestAlert(Alert::Appliance, now);
+  if (byte == 'C') acknowledgeAlert(now);
+  if (byte == 'M') printMac();
 }
 
 void setup() {
@@ -247,26 +420,26 @@ void setup() {
   clearLights();
   servoReady = ledcAttach(SERVO_PIN, 50, SERVO_PWM_BITS);
   if (servoReady) setServoPulse(SERVO_CENTER_US);
+  greenPwm = ledcAttach(GREEN_PIN, 2000, LED_PWM_BITS);
+  bluePwm = ledcAttach(BLUE_PIN, 2000, LED_PWM_BITS);
+  clearLights();
+  loadSettings();
   calibrateJoystick();
   startRadio();
 }
 
 void loop() {
-  const unsigned long now = millis();
+  const unsigned long radioTime = millis();
 
   Alert alert;
   while (radioQueue && xQueueReceive(radioQueue, &alert, 0) == pdTRUE) {
-    requestAlert(alert, now);
+    requestAlert(alert, radioTime);
   }
-  while (Serial.available() > 0) {
-    const int command = Serial.read();
-    if (command == 'B') requestAlert(Alert::Door, now);
-    if (command == 'P') requestAlert(Alert::Parcel, now);
-    if (command == 'A') requestAlert(Alert::Appliance, now);
-    if (command == 'C') acknowledgeAlert(now);
-    if (command == 'M') printMac();
+  for (unsigned int count = 0; count < 64 && Serial.available() > 0; ++count) {
+    handleSerialByte(static_cast<char>(Serial.read()), millis());
   }
 
+  const unsigned long now = millis();
   const bool clicked = joystickJustClicked(now);
   const bool moved = joystickJustMoved();
   if (clicked || moved) acknowledgeAlert(now);

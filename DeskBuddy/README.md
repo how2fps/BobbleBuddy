@@ -1,6 +1,14 @@
 # DeskBuddy
 
-Buddy's ESP32-S3 receives Knock, Parcel Left, and Appliance alerts over ESP-NOW. Knock gives a steady blue light and repeats two nods every four seconds. Parcel Left gives a slow blue blink with the head still. Appliance gives a fast green blink and continuous bobbling. Each alert continues while powered until you acknowledge it. Buddy remembers one waiting alert of each type and presents them in arrival order.
+Buddy's ESP32-S3 receives Knock, Parcel Left, and Appliance alerts over ESP-NOW. With factory settings, Knock gives a steady blue light and repeats two nods every four seconds. Parcel Left gives a slow blue blink with the head still. Appliance gives a fast green blink and continuous bobbling. Each alert continues while powered until you acknowledge it. Buddy remembers one waiting alert of each type and presents them in arrival order.
+
+## Set custom patterns over USB
+
+1. Upload `DeskBuddy.ino` from this folder, with `AlertSettings.h` beside it, using Arduino IDE and the **ESP32S3 Dev Module** board. Enable **USB CDC On Boot** when using native USB.
+2. Connect Buddy with a USB data cable, close Serial Monitor, and open Alert Studio in desktop Chrome or Edge.
+3. Choose **Send over USB → Connect Buddy**, select the ESP32 serial port, and click **Send settings to Buddy**. Wait for **Saved to Buddy** before unplugging.
+
+The sketch saves all three custom patterns as one profile in ESP32 flash. It reloads that profile on startup. A missing or invalid profile uses the factory patterns above. Configured nods repeat every four seconds until acknowledged. The blue and green channels support steady light, a slow pulse, adjustable brightness, or off. The doorbell firmware and serial test shortcuts continue to work.
 
 ## Hardware
 
