@@ -4,6 +4,8 @@ BobbleBuddy helps Deaf and hard-of-hearing people notice visitors, deliveries, a
 
 **WTH 2026 · Human-Centered Intelligence · Equity**
 
+[View the WTH 2026 presentation slides (PDF)](WTH%202026%20Slides.pdf)
+
 ## How the pieces work together
 
 ```mermaid
