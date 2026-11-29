@@ -152,7 +152,7 @@ export default function AlertCoach({ patterns, onApply }) {
   return <section className="panel coach-panel" aria-labelledby="coach-title">
     <div className="panel-heading">
       <div className="panel-icon gold"><Sparkles size={21} /></div>
-      <div><h2 id="coach-title">Design alerts around what you notice</h2><p>Get three distinct cues, try them together, then tell Buddy what to change.</p></div>
+      <h2 id="coach-title">Design alerts around what you notice</h2>
     </div>
     <form onSubmit={event => design(event, false)}>
       <div className="coach-bar coach-input-label">
@@ -170,7 +170,7 @@ export default function AlertCoach({ patterns, onApply }) {
       {stale && <p className="result" role="status">Your saved patterns changed. Design a fresh set to continue.</p>}
       <form className="coach-refine" onSubmit={event => design(event, true)}>
         <fieldset disabled={task.busy || stale}>
-          <legend>Which cues should change?</legend>
+          <legend>Which alerts should change?</legend>
           <div className="coach-options">
             {EVENTS.map(({ id, name }) => <label key={id} className="coach-check">
               <input type="checkbox" checked={targets.includes(id)} onChange={event => {
@@ -178,15 +178,15 @@ export default function AlertCoach({ patterns, onApply }) {
               }} /> {name}
             </label>)}
           </div>
-          <label htmlFor="alert-feedback">What feels too similar or hard to notice?</label>
+          <label htmlFor="alert-feedback">What feels too similar?</label>
           <textarea id="alert-feedback" value={feedback} maxLength={FEEDBACK_LIMIT}
-            onChange={event => setFeedback(event.target.value)} placeholder="The timer feels too much like the visitor cue. Give the timer a longer burst of nods." />
+            onChange={event => setFeedback(event.target.value)} placeholder="Give the timer four gentle nods." />
           <button type="submit" className="quiet export" disabled={!targets.length || !feedback.trim()}><Sparkles size={15} /> Revise selected cues</button>
         </fieldset>
       </form>
       <div className="coach-apply">
         <button type="button" className="quiet usb-button" onClick={apply} disabled={task.busy || stale || applied}><Check size={16} /> {applied ? 'Alert set applied' : 'Apply this alert set'}</button>
-        <p role="status">{applied ? 'Saved in Alert Studio. Use Send over USB to update Buddy.' : 'Preview and revise before applying to your Studio settings.'}</p>
+        {applied && <p role="status">Use Send over USB to update Buddy.</p>}
       </div>
     </>}
   </section>;
@@ -207,10 +207,10 @@ export function PlacementAdvisor() {
   return <section className="panel placement-panel" aria-labelledby="placement-title">
     <div className="panel-heading">
       <div className="panel-icon mint"><MapPin size={21} /></div>
-      <div><h2 id="placement-title">Where should the sound node go?</h2><p>Use your to-do list to pick one appliance cue worth tracking.</p></div>
+      <h2 id="placement-title">Where should the sound node go?</h2>
     </div>
     <form onSubmit={suggest}>
-      <label htmlFor="placement-tasks">What are you doing today?</label>
+      <label htmlFor="placement-tasks">Your to-do list</label>
       <textarea id="placement-tasks" value={tasks} maxLength={TASKS_LIMIT} disabled={request.busy}
         onChange={event => { setTasks(event.target.value); setAdvice(null); }} placeholder="Bake bread while working at my desk, fold laundry, and water the plants." />
       <button type="submit" className="primary coach-submit" disabled={!tasks.trim() || request.busy}><MapPin size={17} /> Suggest a placement</button>
@@ -221,9 +221,8 @@ export function PlacementAdvisor() {
         <h3>{advice.task}</h3>
         <p><strong>Try this spot</strong> {advice.placement}</p>
         <p><strong>Sound to test</strong> {advice.cue}</p>
-        <p className="model-note">Keep the node on a dry, stable surface away from heat and water. Power it on in a quiet moment to calibrate, then check that the sound triggers the alert from that spot.</p>
+        <p>Use a dry, stable spot away from heat and water. Start the node when it’s quiet, then test the sound.</p>
       </> : <p>{advice.message}</p>}
     </div>}
-    <p className="model-note">The node reacts to loud sound spikes. Nearby noises can also trigger it.</p>
   </section>;
 }

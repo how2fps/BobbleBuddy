@@ -3,6 +3,7 @@ import { Check, Info, Unplug, Usb, X } from 'lucide-react';
 import { openBuddy } from './buddySerial.js';
 
 const unsupported = 'USB needs a desktop browser with Web Serial, such as Chrome or Edge. Open the site directly if you’re in an embedded preview.';
+const portUnavailable = 'Could not open the USB port. Close Arduino Serial Monitor and disconnect Buddy in any other browser tab, then try again.';
 
 export default function UsbSetup({ dialogRef, patterns }) {
   const [connected, setConnected] = useState(false);
@@ -19,10 +20,11 @@ export default function UsbSetup({ dialogRef, patterns }) {
   async function connect() {
     if (!navigator.serial) return;
     setBusy(true);
-    setNotice(null);
+    setNotice({ text: 'Choose Buddy’s USB serial port in the browser picker.' });
     let device;
     try {
       const port = await navigator.serial.requestPort();
+      setNotice({ text: 'Checking for DeskBuddy firmware on the selected port…' });
       device = await openBuddy(port, () => {
         connection.current = null;
         setConnected(false);
@@ -40,11 +42,11 @@ export default function UsbSetup({ dialogRef, patterns }) {
     } catch (error) {
       if (device) await device.close().catch(() => {});
       if (error.name === 'NotFoundError') {
-        setNotice({ text: 'No USB port selected.' });
+        setNotice({ text: 'No USB port selected. Plug in Buddy with a data cable, then choose its port in the browser picker.' });
       } else if (error.message.includes('did not reply')) {
         setNotice({ error: true, text: 'The board did not identify itself as Buddy. Select the right port and make sure the updated firmware is flashed.' });
-      } else if (error.name === 'NetworkError') {
-        setNotice({ error: true, text: 'Could not open the USB port. Close Arduino Serial Monitor and check that the cable supports data.' });
+      } else if (error.name === 'NetworkError' || error.name === 'InvalidStateError') {
+        setNotice({ error: true, text: portUnavailable });
       } else if (error.name === 'SecurityError') {
         setNotice({ error: true, text: unsupported });
       } else {
@@ -71,7 +73,7 @@ export default function UsbSetup({ dialogRef, patterns }) {
     setNotice({ text: 'Waiting for Buddy to confirm the flash write…' });
     try {
       await connection.current.save(patterns);
-      setNotice({ ok: true, text: 'Saved to Buddy. These settings will load again after unplugging or restarting.' });
+      setNotice({ ok: true, text: 'Saved to Buddy and active now. Buddy keeps these settings if it loses power.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
     } finally {
@@ -86,14 +88,14 @@ export default function UsbSetup({ dialogRef, patterns }) {
         <button className="icon-button" type="button" aria-label="Close hardware setup" onClick={() => dialogRef.current.close()}><X size={20} /></button>
       </div>
       <h2 id="hardware-title">Send settings over USB</h2>
-      <p>Flash the updated DeskBuddy sketch once, then plug Buddy in with a USB data cable. Close Arduino Serial Monitor before connecting here.</p>
-      <p>Buddy uses its blue and green LEDs. You can send the current three patterns, including their nods and brightness, to flash memory.</p>
+      <p>{connected ? 'Send your current alert patterns to Buddy.' :
+        'Plug in Buddy with a USB data cable and close Arduino Serial Monitor.'}</p>
       {!supported && <div className="result" role="status"><Info size={17} /><span>{unsupported}</span></div>}
       <div className="usb-actions">
-        {connected ?
-          <button type="button" className="quiet export" onClick={disconnect} disabled={busy}><Unplug size={16} /> Disconnect</button> :
-          <button type="button" className="quiet export" onClick={connect} disabled={busy || !supported}><Usb size={16} /> Connect Buddy</button>}
-        <button type="button" className="primary" onClick={send} disabled={busy || !connected}><Usb size={16} /> Send settings to Buddy</button>
+        {connected ? <>
+          <button type="button" className="quiet export" onClick={disconnect} disabled={busy}><Unplug size={16} /> Disconnect</button>
+          <button type="button" className="primary" onClick={send} disabled={busy}><Usb size={16} /> Send settings to Buddy</button>
+        </> : <button type="button" className="primary" onClick={connect} disabled={busy || !supported}><Usb size={16} /> {busy ? 'Connecting…' : 'Connect Buddy'}</button>}
       </div>
       {notice && <div className={`result ${notice.ok ? 'result-success' : notice.error ? 'result-error' : ''}`} role="status">
         {notice.ok ? <Check size={17} /> : <Info size={17} />}<span>{notice.text}</span>

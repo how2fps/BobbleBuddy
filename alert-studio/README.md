@@ -21,7 +21,7 @@ The startup script expects the Windows Vulkan build of [llama.cpp b12835](https:
 
 1. In Arduino IDE, upload the adjacent [DeskBuddy sketch](../DeskBuddy/DeskBuddy.ino) to the ESP32-S3 once. Keep `AlertSettings.h` in the same folder. If you use the native USB port, enable **Tools → USB CDC On Boot** before uploading. Close Arduino Serial Monitor and any other serial app.
 2. With the ESP32 connected via a USB data cable, click **Send over USB → Connect Buddy** and select its serial port in the browser.
-3. Click **Send settings to Buddy** and wait for **Saved to Buddy**. The board validates the settings, saves them in flash, and reloads them at startup.
-4. To verify persistence, unplug and reconnect power, then test the Knock or Parcel button. You can also reconnect to the website to check that the board reports a saved profile.
+3. Click **Send settings to Buddy** and wait for **Saved to Buddy and active now**. The board applies the settings immediately and stores them in flash.
+4. Press the Knock or Parcel button to test the new cue right away. To test persistence later, power-cycle Buddy and try the same cue again.
 
 Only the wired blue and green LED channels are available. The **Blue + green** option lights both. Any saved simulator colors from the earlier version are mapped to those channels. Use Chrome or Edge on a desktop for USB. The website can preview any pattern without a connected device.

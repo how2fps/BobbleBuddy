@@ -51,7 +51,6 @@ function PatternEditor({ event, pattern, onChange }) {
       <label>Brightness<select value={pattern.brightness} disabled={pattern.light === 'off'} onChange={e => update('brightness', e.target.value)}>
         <option value="soft">Soft</option><option value="normal">Normal</option><option value="bright">Bright</option>
       </select></label>
-      <p className="editor-note">Colors match Buddy’s wired LEDs.</p>
     </div>
   );
 }
@@ -63,11 +62,11 @@ function BuddyPreview({ active, playing, run, duration, onStop }) {
     <section className="panel preview-panel" aria-labelledby="preview-title">
       <div className="panel-heading">
         <div className="panel-icon lavender"><Eye size={19} /></div>
-        <div><h2 id="preview-title">Buddy preview</h2><p>See each alert on your virtual Buddy.</p></div>
+        <h2 id="preview-title">Buddy preview</h2>
         {playing && <button type="button" className="quiet stop" onClick={onStop}><Square size={14} /> Stop</button>}
       </div>
       <BuddyStage {...{ pattern, playing, run, duration, status }} />
-      <div className="preview-foot"><Info size={15} /> {pattern ? `${motionLabel(pattern)} · ${LIGHTS[pattern.light]}` : 'Choose a pattern below to see Buddy in action.'}</div>
+      {pattern && <div className="preview-foot">{motionLabel(pattern)} · {LIGHTS[pattern.light]}</div>}
     </section>
   );
 }
@@ -202,30 +201,19 @@ function App() {
           <span className="intro-decoration ribbon-right" aria-hidden="true" />
           <h1>Bobble Buddy</h1>
           <p className="intro-label">Alert Studio</p>
-          <p className="intro-description">Design light and motion alerts, then try them on your virtual Buddy.</p>
         </header>
         <AlertCoach patterns={patterns} onApply={next => { stop(); setActive(null); setResult(null); updatePatterns(next); }} />
         <div className="workspace">
           <section className="panel designer-panel" aria-labelledby="designer-title">
             <div className="panel-heading">
               <div className="panel-icon gold"><Sparkles size={21} /></div>
-              <div><h2 id="designer-title">Quick alert edit</h2><p>Ask for a specific change to your existing patterns.</p></div>
+              <h2 id="designer-title">Quick alert edit</h2>
             </div>
             <form onSubmit={generate}>
-              <label htmlFor="preference">Your preferences</label>
-              <div className="input-wrap">
-                <textarea id="preference" placeholder="Describe how you’d like Buddy’s alerts to behave." value={prompt} maxLength={360} disabled={Boolean(generation)} onChange={e => { setPrompt(e.target.value); setResult(null); }} />
-                <span className="length" aria-hidden="true">{prompt.length}/360</span>
-              </div>
-              <button type="submit" className="primary" disabled={!prompt.trim() || Boolean(generation)}><Sparkles size={17} /> Generate patterns <ArrowRight className="button-arrow" size={17} /></button>
+              <label htmlFor="preference">What should change?</label>
+              <textarea id="preference" placeholder="Give the parcel alert one quick nod." value={prompt} maxLength={360} disabled={Boolean(generation)} onChange={e => { setPrompt(e.target.value); setResult(null); }} />
+              <button type="submit" className="primary" disabled={!prompt.trim() || Boolean(generation)}><Sparkles size={17} /> Suggest changes <ArrowRight className="button-arrow" size={17} /></button>
             </form>
-            <p className="model-note">Powered by the free Qwen model on your computer. Your text stays on this device.</p>
-            <details className="color-guide">
-              <summary>Available light colors</summary>
-              <ul>{Object.entries(COLORS).map(([id, color]) => <li key={id}>
-                <span className="light-swatch" style={{ background: color.hex }} />{color.label}
-              </li>)}</ul>
-            </details>
             {generation && <div className="result model-progress" role="status"><Info size={17} /><span>{generation}</span>
               <button type="button" className="quiet" onClick={cancelGeneration}>Cancel</button>
             </div>}
@@ -249,7 +237,7 @@ function App() {
         </div>
         <section className="patterns" aria-labelledby="patterns-title">
           <div className="patterns-heading">
-            <div><h2 id="patterns-title">Your alert patterns</h2><p>Preview a pattern or fine-tune it by hand.</p></div>
+            <h2 id="patterns-title">Your alert patterns</h2>
             <div className="pattern-actions">
               <button type="button" className="quiet reset" onClick={() => { stop(); updatePatterns(DEFAULT_PATTERNS); setActive(null); setResult(null); }}><RotateCcw size={15} /> Reset</button>
               <button type="button" className="quiet export" onClick={exportPatterns}><ArrowDownToLine size={16} /> Export settings</button>
@@ -268,11 +256,12 @@ function App() {
                     <div className={`panel-icon ${event.tone}`}><Icon size={19} /></div>
                     <button className="icon-button" type="button" aria-label={`Edit ${event.name}`} aria-expanded={isOpen} aria-controls={`edit-${event.id}`} onClick={() => setExpanded(isOpen ? null : event.id)}><SlidersHorizontal size={17} /></button>
                   </div>
-                  <h3>{event.name}</h3><p>{event.description}</p>
+                  <h3>{event.name}</h3>
                   <div className="pattern-details">
                     <span>{motionLabel(pattern)}</span><span className="separator" />
-                    {pattern.light !== 'off' && <span className="light-swatch" style={{ background: COLORS[pattern.color].hex }} />}
-                    <span>{LIGHTS[pattern.light]}</span>
+                    <span className="pattern-light">{pattern.light !== 'off' && <span className="light-swatch" aria-hidden="true" style={{ background: COLORS[pattern.color].hex }} />}
+                      {pattern.light !== 'off' && `${COLORS[pattern.color].label} · `}{LIGHTS[pattern.light]}
+                    </span>
                   </div>
                   <button className="play-button" type="button" onClick={() => isPlaying ? stop() : play(event)} aria-label={`${isPlaying ? 'Stop' : 'Preview'} ${event.name}`}>
                     {isPlaying ? <Square size={14} /> : <Play size={15} />} {isPlaying ? 'Stop preview' : 'Preview alert'}
@@ -284,7 +273,6 @@ function App() {
           </div>
         </section>
         <PlacementAdvisor />
-        <footer><span>Bobble Buddy</span><span>AI runs locally · USB is optional</span></footer>
       </main>
       <UsbSetup dialogRef={hardware} patterns={patterns} />
     </>
