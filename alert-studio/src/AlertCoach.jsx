@@ -220,7 +220,6 @@ export function PlacementAdvisor() {
       {advice.task ? <>
         <h3>{advice.task}</h3>
         <p><strong>Try this spot</strong> {advice.placement}</p>
-        <p><strong>Sound to test</strong> {advice.cue}</p>
         <p>Use a dry, stable spot away from heat and water. Start the node when it’s quiet, then test the sound.</p>
       </> : <p>{advice.message}</p>}
     </div>}
