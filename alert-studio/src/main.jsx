@@ -4,12 +4,13 @@ import {
   ArrowDownToLine, ArrowRight, Box, Check, Clock3, DoorOpen, Eye, Info,
   Play, RotateCcw, SlidersHorizontal, Sparkles, Square, Usb,
 } from 'lucide-react';
-import { COLORS, DEFAULT_PATTERNS, EVENTS, LIGHTS, PACES, motionLabel, readPatterns, savePatterns } from './alerts.js';
+import { COLORS, DEFAULT_PATTERNS, EVENTS, LIGHTS, PACES, motionLabel, previewDuration, readPatterns, savePatterns } from './alerts.js';
+import AlertCoach, { PlacementAdvisor } from './AlertCoach.jsx';
+import BuddyStage from './BuddyStage.jsx';
 import UsbSetup from './UsbSetup.jsx';
 import './styles.css';
 
 const icons = { door: DoorOpen, parcel: Box, timer: Clock3 };
-const paceMs = { gentle: 910, regular: 590, quick: 420 };
 
 function describeEdits(before, after) {
   const changes = [];
@@ -57,15 +58,7 @@ function PatternEditor({ event, pattern, onChange }) {
 
 function BuddyPreview({ active, playing, run, duration, onStop }) {
   const { event, pattern } = active ?? {};
-  const [artAvailable, setArtAvailable] = useState(true);
-  const style = pattern ? {
-    '--light': COLORS[pattern.color].hex,
-    '--brightness': { soft: 0.38, normal: 0.7, bright: 1 }[pattern.brightness],
-    '--nod-count': pattern.count,
-    '--nod-speed': `${paceMs[pattern.pace]}ms`,
-    '--tilt': { gentle: '10deg', regular: '15deg', quick: '20deg' }[pattern.pace],
-    '--run-time': `${duration}ms`,
-  } : {};
+  const status = playing ? `Playing · ${event.name}` : event ? `Preview ready · ${event.name}` : 'Ready to preview';
   return (
     <section className="panel preview-panel" aria-labelledby="preview-title">
       <div className="panel-heading">
@@ -73,30 +66,7 @@ function BuddyPreview({ active, playing, run, duration, onStop }) {
         <div><h2 id="preview-title">Buddy preview</h2><p>See each alert on your virtual Buddy.</p></div>
         {playing && <button type="button" className="quiet stop" onClick={onStop}><Square size={14} /> Stop</button>}
       </div>
-      <div className="stage" style={style}>
-        <div className="stage-decoration" aria-hidden="true">
-          <div className="stage-swirl" />
-          <Sparkles className="stage-spark spark-a" size={28} />
-          <Sparkles className="stage-spark spark-b" size={23} />
-          <span className="confetti confetti-mint" /><span className="confetti confetti-lilac" />
-        </div>
-        <div key={run} className={`toy ${playing ? 'playing' : ''} ${pattern?.count ? 'has-nods' : ''}`} aria-hidden="true">
-          <div className="toy-shadow" />
-          <div className="toy-base"><div className="toy-base-top" /><div className="toy-heart-frame">
-            <span className={`toy-heart ${playing ? pattern.light : ''}`}>♥</span>
-          </div></div>
-          <div className="toy-spring"><i /><i /><i /><i /></div>
-          <div className="toy-head">
-            {artAvailable ? <img src={`${import.meta.env.BASE_URL}buddy-notebook.png`} alt="" onError={() => setArtAvailable(false)} /> :
-              <div className="toy-fallback"><i /><i /><div className="fallback-eye" /><div className="fallback-muzzle"><b /></div></div>}
-          </div>
-        </div>
-        <div className={`stage-status ${playing ? 'status-live' : ''}`} role="status">
-          <span className="status-dot" />
-          {playing ? `Playing · ${event.name}` : event ? `Preview ready · ${event.name}` : 'Ready to preview'}
-        </div>
-        {playing && <div key={`meter-${run}`} className="stage-progress" />}
-      </div>
+      <BuddyStage {...{ pattern, playing, run, duration, status }} />
       <div className="preview-foot"><Info size={15} /> {pattern ? `${motionLabel(pattern)} · ${LIGHTS[pattern.light]}` : 'Choose a pattern below to see Buddy in action.'}</div>
     </section>
   );
@@ -192,7 +162,7 @@ function App() {
 
   function play(event) {
     const pattern = patterns[event.id];
-    const time = Math.max(pattern.count * paceMs[pattern.pace] + 360, pattern.light === 'slow' ? 3150 : 2200);
+    const time = previewDuration(pattern);
     clearTimeout(stopTimer.current);
     setActive({ event, pattern });
     setRun(n => n + 1);
@@ -234,11 +204,12 @@ function App() {
           <p className="intro-label">Alert Studio</p>
           <p className="intro-description">Design light and motion alerts, then try them on your virtual Buddy.</p>
         </header>
+        <AlertCoach patterns={patterns} onApply={next => { stop(); setActive(null); setResult(null); updatePatterns(next); }} />
         <div className="workspace">
           <section className="panel designer-panel" aria-labelledby="designer-title">
             <div className="panel-heading">
               <div className="panel-icon gold"><Sparkles size={21} /></div>
-              <div><h2 id="designer-title">AI alert designer</h2><p>Describe the alerts you’d like.</p></div>
+              <div><h2 id="designer-title">Quick alert edit</h2><p>Ask for a specific change to your existing patterns.</p></div>
             </div>
             <form onSubmit={generate}>
               <label htmlFor="preference">Your preferences</label>
@@ -312,6 +283,7 @@ function App() {
             })}
           </div>
         </section>
+        <PlacementAdvisor />
         <footer><span>Bobble Buddy</span><span>AI runs locally · USB is optional</span></footer>
       </main>
       <UsbSetup dialogRef={hardware} patterns={patterns} />

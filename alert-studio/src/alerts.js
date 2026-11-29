@@ -24,6 +24,12 @@ export function motionLabel(pattern) {
   return pattern.count ? `${pattern.count} ${pattern.pace === 'regular' ? '' : pattern.pace + ' '}nod${pattern.count > 1 ? 's' : ''}` : 'Head still';
 }
 
+export const paceMs = { gentle: 910, regular: 590, quick: 420 };
+
+export function previewDuration(pattern) {
+  return Math.max(pattern.count * paceMs[pattern.pace] + 360, pattern.light === 'slow' ? 3150 : 2200);
+}
+
 const storageKey = 'bobble-buddy-patterns-v1';
 
 export function readPatterns() {

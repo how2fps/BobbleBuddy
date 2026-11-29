@@ -7,11 +7,13 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints in desktop Chrome or Edge. Type a preference and generate patterns to see the model’s suggestions. Review them, choose **Apply suggestions**, and press **Preview alert**. The site validates each proposed setting against the device’s supported options. Each alert has manual settings and can be exported as JSON. Browser edits only reach the device when you send them over USB.
+Open the local URL Vite prints in desktop Chrome or Edge. With the model running, describe what’s hard to notice and choose **Design all three alerts**. Preview the three cues together, select any you want to change, and describe what felt too similar. Revisions preserve unselected cues. **Apply this alert set** saves the set to your browser. Use **Quick alert edit** for a change to one setting or adjust the individual patterns by hand.
+
+Use the placement advisor to find a spot near an audible timer in your to-do list. The appliance node reacts to sound spikes, so test the actual beep from the suggested spot. Each alert has manual settings and can be exported as JSON. Browser edits only reach the device when you send them over USB.
 
 ### Local model on this Windows laptop
 
-If the model server is stopped, run `npm run ai:windows` in a separate terminal. It listens on `127.0.0.1:4272`. The Vite server forwards only alert-design requests to it. Manual settings, previews and USB work while the model is offline.
+If the model server is stopped, run `npm run ai:windows` in a separate terminal. It listens on `127.0.0.1:4272`. The Vite server forwards alert-design and placement requests to it. Manual settings, previews and USB work while the model is offline.
 
 The startup script expects the Windows Vulkan build of [llama.cpp b12835](https://github.com/ggml-org/llama.cpp/releases/tag/b12835) and the [Q4_K_M model](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) under `%LOCALAPPDATA%\BobbleBuddy\model`. Model weights only need to be downloaded once. The free-model change is for localhost.
 
